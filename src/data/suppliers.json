@@ -1,0 +1,245 @@
+{
+  "assessed_on": "2026-12-10",
+  "suppliers": [
+    {
+      "id": "northwind-alloys",
+      "name": "Northwind Alloys",
+      "role": "Tier-1 alloy sheet",
+      "tier": 1,
+      "business_weight": 4,
+      "sole_source": false,
+      "migration_status": "none",
+      "data_classes": ["design-ip", "shipping-records"],
+      "depends_on": ["zephyr"],
+      "documents": [
+        {
+          "type": "Certificate of Origin",
+          "must_stay_verifiable_years": 10,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Quality Record",
+          "must_stay_verifiable_years": 15,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Bill of Lading",
+          "must_stay_verifiable_years": 7,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        }
+      ]
+    },
+    {
+      "id": "kestrel-components",
+      "name": "Kestrel Components",
+      "role": "Tier-1 electronics assemblies",
+      "tier": 1,
+      "business_weight": 5,
+      "sole_source": false,
+      "migration_status": "planned",
+      "data_classes": ["design-ip", "device-identity"],
+      "depends_on": ["zephyr"],
+      "documents": [
+        {
+          "type": "Quality Record",
+          "must_stay_verifiable_years": 12,
+          "signature": { "algorithm": "ECDSA P-256", "disclosed": true },
+          "transport": { "version": "TLS 1.3", "group": "X25519", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Certificate of Origin",
+          "must_stay_verifiable_years": 10,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        }
+      ]
+    },
+    {
+      "id": "aurelia-pharma",
+      "name": "Aurelia Pharma",
+      "role": "Tier-1 excipient supplier",
+      "tier": 1,
+      "business_weight": 5,
+      "sole_source": true,
+      "migration_status": "none",
+      "data_classes": ["quality-records", "patient-safety"],
+      "depends_on": [],
+      "documents": [
+        {
+          "type": "Quality Record",
+          "must_stay_verifiable_years": 30,
+          "signature": { "algorithm": "RSA-3072", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Batch Certificate",
+          "must_stay_verifiable_years": 30,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        }
+      ]
+    },
+    {
+      "id": "transocean-freight",
+      "name": "TransOcean Freight",
+      "role": "Ocean carrier",
+      "tier": 1,
+      "business_weight": 3,
+      "sole_source": false,
+      "migration_status": "not-disclosed",
+      "data_classes": ["shipping-records", "customs-records"],
+      "depends_on": [],
+      "documents": [
+        {
+          "type": "Bill of Lading",
+          "must_stay_verifiable_years": 7,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "public certificate"
+        },
+        {
+          "type": "Bill of Lading",
+          "must_stay_verifiable_years": 7,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        }
+      ]
+    },
+    {
+      "id": "baltic-customs",
+      "name": "Baltic Customs Systems",
+      "role": "Customs broker",
+      "tier": 1,
+      "business_weight": 2,
+      "sole_source": false,
+      "migration_status": "complete",
+      "data_classes": ["customs-records", "shipping-records"],
+      "depends_on": [],
+      "documents": [
+        {
+          "type": "Certificate of Origin",
+          "must_stay_verifiable_years": 10,
+          "signature": { "algorithm": "ML-DSA-65", "disclosed": true },
+          "transport": { "version": "TLS 1.3", "group": "ML-KEM hybrid", "disclosed": true },
+          "disclosed": true,
+          "source": "public certificate"
+        },
+        {
+          "type": "Declaration Record",
+          "must_stay_verifiable_years": 7,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        }
+      ]
+    },
+    {
+      "id": "meridian-devices",
+      "name": "Meridian Devices",
+      "role": "Tier-1 device and firmware supplier",
+      "tier": 1,
+      "business_weight": 4,
+      "sole_source": false,
+      "migration_status": "in-progress",
+      "data_classes": ["device-identity", "design-ip"],
+      "depends_on": ["zephyr"],
+      "documents": [
+        {
+          "type": "Device Identity",
+          "must_stay_verifiable_years": 15,
+          "signature": { "algorithm": "ECDSA P-256", "disclosed": true },
+          "transport": { "version": "TLS 1.3", "group": "X25519", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Partner API",
+          "must_stay_verifiable_years": 5,
+          "signature": { "algorithm": "ECDSA P-256", "disclosed": true },
+          "transport": { "version": "TLS 1.3", "group": "X25519", "disclosed": true },
+          "disclosed": true,
+          "source": "public certificate"
+        }
+      ]
+    },
+    {
+      "id": "harbour-api",
+      "name": "Harbour API Services",
+      "role": "Payments partner API",
+      "tier": 1,
+      "business_weight": 3,
+      "sole_source": false,
+      "migration_status": "planned",
+      "data_classes": ["payments", "customer-data"],
+      "depends_on": [],
+      "documents": [
+        {
+          "type": "Partner API",
+          "must_stay_verifiable_years": 7,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "public certificate"
+        }
+      ]
+    },
+    {
+      "id": "zephyr",
+      "name": "Zephyr Systems",
+      "role": "Tier-2 shared signing and identity provider",
+      "tier": 2,
+      "business_weight": 2,
+      "sole_source": false,
+      "migration_status": "none",
+      "data_classes": ["payments", "design-ip", "device-identity"],
+      "depends_on": [],
+      "documents": [
+        {
+          "type": "Certificate of Origin",
+          "must_stay_verifiable_years": 10,
+          "signature": { "algorithm": "RSA-2048", "disclosed": true },
+          "transport": { "version": "TLS 1.2", "group": "ECDHE-P256", "disclosed": true },
+          "disclosed": true,
+          "source": "supplier questionnaire"
+        },
+        {
+          "type": "Partner API",
+          "must_stay_verifiable_years": 7,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        },
+        {
+          "type": "Device Identity",
+          "must_stay_verifiable_years": 15,
+          "signature": { "disclosed": false },
+          "transport": { "disclosed": false },
+          "disclosed": false,
+          "source": "none"
+        }
+      ]
+    }
+  ]
+}
