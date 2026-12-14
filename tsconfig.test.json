@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "jsx": "react-jsx",
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "src/score.ts",
+    "src/importCbom.ts",
+    "src/csvScan.ts",
+    "src/data/suppliers.json",
+    "worker/tlsParser.ts",
+    "tests/**/*.ts"
+  ]
+}

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "tsc -p tsconfig.test.json && node -e \"import('node:fs').then(f=>f.writeFileSync('.test-dist/package.json',JSON.stringify({type:'commonjs'})))\" && node --test .test-dist/tests/run-tests.js"
   },
   "dependencies": {
     "react": "^19.0.0",

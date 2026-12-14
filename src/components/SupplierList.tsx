@@ -1,5 +1,5 @@
 import type { SupplierAssessment } from '../score';
-import { formatBand, formatScore } from '../score';
+import { assessMoscaRisk, formatBand, formatScore } from '../score';
 import { ExpandableScore } from './ExpandableScore';
 import { ReadinessBar } from './ReadinessBar';
 
@@ -7,6 +7,8 @@ export type SortMode = 'upgrade' | 'ask' | 'exposure' | 'readiness';
 
 interface SupplierListProps {
   suppliers: SupplierAssessment[];
+  assessedYear: number;
+  quantumHorizonYear: number;
   sortMode: SortMode;
   onSortModeChange: (mode: SortMode) => void;
   selectedId: string | null;
@@ -32,6 +34,8 @@ export function sortAssessments(
 
 export function SupplierList({
   suppliers,
+  assessedYear,
+  quantumHorizonYear,
   sortMode,
   onSortModeChange,
   selectedId,
@@ -39,9 +43,95 @@ export function SupplierList({
 }: SupplierListProps) {
   const ordered = sortAssessments(suppliers, sortMode);
 
+  function triggerDownload(filename: string, content: string, mime: string) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function handleExportCsv() {
+    const escapeCell = (val: string | number | boolean) => {
+      const s = String(val);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const header = [
+      'Rank',
+      'ID',
+      'Partner',
+      'Tier',
+      'SoleSource',
+      'ReadinessLow',
+      'ReadinessHigh',
+      'Confidence',
+      'Exposure',
+      'UpgradeNow',
+      'GoAskNow',
+      'VerifiableUntil',
+      'ExposedPastHorizon',
+    ];
+    const rows = ordered.map((item, idx) => {
+      const mosca = assessMoscaRisk(item, assessedYear, quantumHorizonYear);
+      return [
+        idx + 1,
+        item.supplier.id,
+        item.supplier.name,
+        item.supplier.tier,
+        item.supplier.sole_source,
+        formatScore(item.readinessLow),
+        formatScore(item.readinessHigh),
+        formatScore(item.confidence, 2),
+        formatScore(item.exposure),
+        formatScore(item.upgradeNow),
+        formatScore(item.askNow),
+        item.verifiableUntilYear,
+        mosca.atRiskBeforeHorizon,
+      ]
+        .map(escapeCell)
+        .join(',');
+    });
+    triggerDownload(
+      `quantum-exposure-twin-${assessedYear}.csv`,
+      [header.join(','), ...rows].join('\n'),
+      'text/csv;charset=utf-8',
+    );
+  }
+
+  function handleExportJson() {
+    const payload = {
+      assessedYear,
+      quantumHorizonYear,
+      sortMode,
+      partners: ordered.map((item, idx) => ({
+        rank: idx + 1,
+        id: item.supplier.id,
+        name: item.supplier.name,
+        tier: item.supplier.tier,
+        soleSource: item.supplier.sole_source,
+        readinessBand: formatBand(item.readinessLow, item.readinessHigh),
+        confidence: Number(item.confidence.toFixed(2)),
+        exposure: Number(item.exposure.toFixed(2)),
+        upgradeNow: Number(item.upgradeNow.toFixed(2)),
+        goAskNow: Number(item.askNow.toFixed(2)),
+        verifiableUntilYear: item.verifiableUntilYear,
+        mosca: assessMoscaRisk(item, assessedYear, quantumHorizonYear),
+      })),
+    };
+    triggerDownload(
+      `quantum-exposure-twin-${assessedYear}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json;charset=utf-8',
+    );
+  }
+
   const modeDescription: Record<SortMode, string> = {
     upgrade:
-      'Upgrade now = exposure × confidence. Confirmed classical risk ranks first.',
+      'Upgrade now = exposure × confidence × (1 − readinessLow / 10). Confirmed classical risk ranks first.',
     ask: 'Go ask now = exposure × (1 − confidence). High-exposure unknowns rank first.',
     exposure:
       'Total exposure = criticality × lifetime factor × migration factor.',
@@ -54,7 +144,25 @@ export function SupplierList({
       <div className="list-card__header">
         <div className="list-card__title-row">
           <h2 className="section-heading">Supplier Risk Register</h2>
-          <span className="count-pill">{ordered.length} partners</span>
+          <div className="list-card__actions">
+            <button
+              type="button"
+              className="clear-btn"
+              disabled={ordered.length === 0}
+              onClick={handleExportCsv}
+            >
+              Export CSV
+            </button>
+            <button
+              type="button"
+              className="clear-btn"
+              disabled={ordered.length === 0}
+              onClick={handleExportJson}
+            >
+              Export JSON
+            </button>
+            <span className="count-pill">{ordered.length} partners</span>
+          </div>
         </div>
 
         <div className="sort-controls" role="group" aria-label="Ranking mode">
@@ -101,10 +209,16 @@ export function SupplierList({
       </div>
 
       <ul className="supplier-list">
+        {ordered.length === 0 && (
+          <li className="empty-stack-note">
+            No providers in the twin yet. Scan domains or load a D1 workspace above to rank real endpoints.
+          </li>
+        )}
         {ordered.map((item, idx) => {
           const { supplier } = item;
           const isSelected = selectedId === supplier.id;
           const rankNum = idx + 1;
+          const mosca = assessMoscaRisk(item, assessedYear, quantumHorizonYear);
 
           const primaryScore = (() => {
             switch (sortMode) {
@@ -126,11 +240,9 @@ export function SupplierList({
                   value: formatScore(item.askNow),
                   arithmetic: item.askNowArithmetic,
                   tone:
-                    item.askNow >= 10
-                      ? ('high' as const)
-                      : item.askNow >= 3
-                        ? ('medium' as const)
-                        : ('low' as const),
+                    item.askNow >= 3
+                      ? ('medium' as const)
+                      : ('low' as const),
                 };
               case 'exposure':
                 return {
@@ -182,6 +294,11 @@ export function SupplierList({
                   {supplier.sole_source && (
                     <span className="sole-badge">Sole source</span>
                   )}
+                  {mosca.atRiskBeforeHorizon && (
+                    <span className="mosca-tag" title={mosca.arithmetic}>
+                      Exposed past {quantumHorizonYear}
+                    </span>
+                  )}
                 </button>
 
                 <ExpandableScore
@@ -200,45 +317,18 @@ export function SupplierList({
                     high={item.readinessHigh}
                   />
                 </div>
-                <ExpandableScore
-                  label="Readiness"
-                  value={formatBand(item.readinessLow, item.readinessHigh)}
-                  arithmetic={item.readinessArithmetic}
-                  details={item.documents.map(
-                    (d) => `${d.type}: ${d.arithmetic}`,
-                  )}
-                  compact
-                />
+                <div className="supplier-row__meta-inline">
+                  <span className="supplier-row__meta-band">
+                    Band {formatBand(item.readinessLow, item.readinessHigh)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {item.disclosedCount}/{item.totalDocuments} docs
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{item.recordLifetime}y</span>
+                </div>
               </div>
-
-              <div className="supplier-row__metrics">
-                <ExpandableScore
-                  label="Confidence"
-                  value={`${item.disclosedCount} of ${item.totalDocuments} documents`}
-                  arithmetic={item.confidenceArithmetic}
-                  details={item.documents.map(
-                    (d) =>
-                      `${d.type}: ${d.disclosed ? `disclosed (${d.source})` : 'undisclosed (source: none)'}`,
-                  )}
-                  compact
-                />
-                <ExpandableScore
-                  label="Criticality"
-                  value={formatScore(item.criticality)}
-                  arithmetic={item.criticalityArithmetic}
-                  compact
-                />
-                {sortMode !== 'exposure' && (
-                  <ExpandableScore
-                    label="Exposure"
-                    value={formatScore(item.exposure)}
-                    arithmetic={item.exposureArithmetic}
-                    compact
-                  />
-                )}
-              </div>
-
-              <div className="supplier-row__reason">{item.oneLineReason}</div>
             </li>
           );
         })}

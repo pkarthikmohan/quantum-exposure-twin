@@ -1,4 +1,4 @@
-# Quantum-Readiness Network Map
+# Quantum Exposure Twin
 
 A synthetic supplier cryptographic risk register that evaluates quantum-readiness per signed record, keeps missing evidence explicit as a range rather than a guess, and maps downstream supply-chain exposure across partner dependencies.
 
@@ -24,7 +24,7 @@ All eight partners, roles, dependency links, documents, and data classes in [`sr
 
 1. **Per document (two separate signals).**
    - **Signature score:** `1` for NIST FIPS 204/205 post-quantum signatures (`ML-DSA`, `SLH-DSA`), `0.5` for a hybrid signature, `0` for RSA or elliptic-curve signatures (`ECDSA`), or `null` when undisclosed.
-   - **Transport score:** `1` for TLS 1.3 with an ML-KEM hybrid key-exchange group (NIST FIPS 203), `0.5` for TLS 1.3 with a classical group when the supplier's `migration_status` is `planned`, `in-progress`, or `complete`, `0` for any other classical transport, or `null` when undisclosed.
+   - **Transport score:** `1` for TLS 1.3 with an ML-KEM hybrid key-exchange group (NIST FIPS 203), `0.5` for TLS 1.3 with a classical group when the supplier's `migration_status` is `planned`, `in-progress`, or `complete`, `0` for any other classical transport, or `null` when undisclosed. Transport is read strictly from disclosed document entries in `src/data/suppliers.json` (or in-memory what-if edits)—there is **no live TLS or endpoint scanning**—and `ML-KEM` hybrid groups receive the full transport score (`1`).
    - **Document score:** `10 × (0.5 × signature + 0.5 × transport)`, or `null` when both signals are undisclosed.
 2. **Per supplier readiness band `[low, high]`.**
    - **Low bound:** average of all document scores, counting undisclosed documents as `0`.
@@ -45,10 +45,18 @@ All eight partners, roles, dependency links, documents, and data classes in [`sr
 - Readiness ordering sorts by `low` descending, then `confidence` descending, then `high` descending, placing lowest-certainty classical partners at the bottom.
 - Displayed tenths use round-half-to-even so midpoints (`1.25`, `6.25`, `36.75`) format deterministically.
 
+## What-if simulation
+
+Selecting any partner in the detail panel opens an in-memory **What-if** panel with per-document **Signature** (`ML-DSA`, `SLH-DSA`, `Hybrid`, `ECDSA/RSA`, `Undisclosed`) and **Transport** (`TLS 1.3 + ML-KEM hybrid`, `TLS 1.3 classical`, `Other classical`, `Undisclosed`) dropdowns:
+
+- Changing any dropdown copies the dataset in memory (never mutating `src/data/suppliers.json`), re-runs `assessNetwork`, and updates the ranked list, SVG network map, readiness bands, confidence ratios, and both priority rankings live.
+- A live **before → after** summary compares the baseline vs. edited readiness band, confidence, `Upgrade now` rank, and `Go ask now` rank.
+- While edits are active, a banner appears (`What-if mode: edited evidence, not real data.`). Clicking **Reset** restores baseline values; state is in memory only with no persistence.
+
 ## What is not built
 
 - No authentication, user accounts, database, or persistence layer.
-- No live TLS scanning, endpoint probing, certificate fetching, or network calls.
+- No live TLS or endpoint scanning, certificate fetching, or network calls—transport posture is read from disclosed document records (where `TLS 1.3` + `ML-KEM` hybrid is scored `1`).
 - No CBOM, SBOM, or PDF questionnaire ingestion or parsing.
 - No machine-learning model or automated discovery crawler.
 - No public deployment or hosted demo endpoint.

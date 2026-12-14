@@ -74,8 +74,10 @@ export interface ScoredDocument {
     reason: string;
   };
   score: number | null;
+  disclosureFraction: number;
   lowContribution: number;
   highContribution: number;
+  docUpgradeNow: number;
   bestNetworkScore: number;
   bestNetworkSource: string;
   arithmetic: string;
@@ -637,13 +639,26 @@ export function assessNetwork(dataset: NetworkDataset): AssessedNetwork {
             ? bestEntry.fromSuppliers.join(', ')
             : 'network fallback (no disclosed example)';
 
-          const lowContribution = docScore ?? 0;
-          const highContribution = docScore ?? bestEntry.score;
+          const hasSig = doc.disclosed && doc.signature.disclosed && sig.score !== null;
+          const hasTrans = doc.disclosed && doc.transport.disclosed && trans.score !== null;
+          const disclosureFraction =
+            hasSig && hasTrans ? 1 : hasSig || hasTrans ? 0.5 : 0;
 
-          const arithmetic =
-            docScore === null
-              ? `Undisclosed (source: ${doc.source}) → low = 0.0, high = ${formatScore(bestEntry.score)} (${bestNetworkSource})`
-              : `10 × (0.5 × ${sig.score ?? 0} sig + 0.5 × ${trans.score ?? 0} transport) = ${formatScore(docScore)}`;
+          let lowContribution = 0;
+          let highContribution = bestEntry.score;
+          let arithmetic = '';
+
+          if (hasSig && hasTrans && docScore !== null) {
+            lowContribution = docScore;
+            highContribution = docScore;
+            arithmetic = `10 × (0.5 × ${sig.score ?? 0} sig + 0.5 × ${trans.score ?? 0} transport) = ${formatScore(docScore)}`;
+          } else if (hasSig || hasTrans) {
+            lowContribution = 10 * (0.5 * (sig.score ?? 0) + 0.5 * (trans.score ?? 0));
+            highContribution = 10 * (0.5 * (sig.score ?? 1) + 0.5 * (trans.score ?? 1));
+            arithmetic = `Partial (${hasSig ? `sig=${sig.score}` : 'sig=undisclosed'}, ${hasTrans ? `trans=${trans.score}` : 'trans=undisclosed'}) → low = ${formatScore(lowContribution)}, high = ${formatScore(highContribution)}`;
+          } else {
+            arithmetic = `Undisclosed (source: ${doc.source}) → low = 0.0, high = ${formatScore(bestEntry.score)} (${bestNetworkSource})`;
+          }
 
           return {
             index,
@@ -676,8 +691,10 @@ export function assessNetwork(dataset: NetworkDataset): AssessedNetwork {
               reason: trans.reason,
             },
             score: docScore,
+            disclosureFraction,
             lowContribution,
             highContribution,
+            docUpgradeNow: 0,
             bestNetworkScore: bestEntry.score,
             bestNetworkSource,
             arithmetic,
@@ -711,9 +728,21 @@ export function assessNetwork(dataset: NetworkDataset): AssessedNetwork {
         .join(' + ');
       const readinessArithmetic = `Low: (${lowTerms}) / ${totalDocuments} = ${formatScore(readinessLow)} | High: (${highTerms}) / ${totalDocuments} = ${formatScore(readinessHigh)}`;
 
-      // Computes confidence as the ratio of disclosed documents to total documents on file.
-      const confidence = totalDocuments > 0 ? disclosedCount / totalDocuments : 0;
-      const confidenceArithmetic = `${disclosedCount} disclosed / ${totalDocuments} total documents = ${formatScore(confidence, 2)}`;
+      // Computes confidence weighted by document retention years and half-disclosure fraction.
+      const totalRetentionWeight = scoredDocs.reduce(
+        (acc, d) => acc + Math.max(1, d.must_stay_verifiable_years),
+        0,
+      );
+      const disclosedRetentionWeight = scoredDocs.reduce(
+        (acc, d) =>
+          acc + Math.max(1, d.must_stay_verifiable_years) * d.disclosureFraction,
+        0,
+      );
+      const confidence =
+        totalRetentionWeight > 0
+          ? disclosedRetentionWeight / totalRetentionWeight
+          : 0;
+      const confidenceArithmetic = `weighted disclosed (${formatScore(disclosedRetentionWeight)} / ${formatScore(totalRetentionWeight)} yrs) = ${formatScore(confidence, 2)}`;
 
       // Computes record lifetime as the longest required verifiability horizon across all documents.
       const recordLifetime =
@@ -825,13 +854,26 @@ export function assessNetwork(dataset: NetworkDataset): AssessedNetwork {
       const exposure = criticality * lifetimeFactor * migrationFactor;
       const exposureArithmetic = `criticality (${formatScore(criticality)}) × lifetime_factor (${formatScore(lifetimeFactor)}) × migration_factor (${formatScore(migrationFactor, 2)}) = ${formatScore(exposure)}`;
 
-      // Weights exposure by confidence to rank partners with confirmed vulnerabilities for immediate upgrade action.
-      const upgradeNow = exposure * confidence;
-      const upgradeNowArithmetic = `exposure (${formatScore(exposure)}) × confidence (${disclosedCount}/${totalDocuments}) = ${formatScore(upgradeNow)}`;
+      // Weights exposure by confidence and remaining readiness gap (1 - readinessLow / 10) to rank partners needing immediate upgrade action.
+      const upgradeNow = exposure * confidence * (1 - readinessLow / 10);
+      const upgradeNowArithmetic = `exposure (${formatScore(exposure)}) × weighted_confidence (${formatScore(confidence, 2)}) × (1 − ${formatScore(readinessLow)}/10) = ${formatScore(upgradeNow)}`;
+
+      // Computes per-document Upgrade now contribution weighted by retention horizon and disclosure fraction.
+      for (const doc of scoredDocs) {
+        const weightShare =
+          totalRetentionWeight > 0
+            ? Math.max(1, doc.must_stay_verifiable_years) / totalRetentionWeight
+            : 0;
+        doc.docUpgradeNow =
+          exposure *
+          weightShare *
+          doc.disclosureFraction *
+          (1 - doc.lowContribution / 10);
+      }
 
       // Weights exposure by missing-evidence uncertainty (1 - confidence) to rank partners needing immediate discovery questions.
       const askNow = exposure * (1 - confidence);
-      const askNowArithmetic = `exposure (${formatScore(exposure)}) × (1 − ${disclosedCount}/${totalDocuments}) = ${formatScore(askNow)}`;
+      const askNowArithmetic = `exposure (${formatScore(exposure)}) × (1 − ${formatScore(confidence, 2)}) = ${formatScore(askNow)}`;
 
       // Computes the year records signed on assessed_on must stay verifiable without calling Date().
       const verifiableUntilYear = assessedYear + recordLifetime;
@@ -964,5 +1006,141 @@ export function assessNetwork(dataset: NetworkDataset): AssessedNetwork {
     bestByType,
     suppliers: rawAssessments,
     byId,
+  };
+}
+
+export interface MoscaRisk {
+  breachYear: number;
+  migrationYears: number;
+  migrationFinishYear: number;
+  quantumHorizonYear: number;
+  migrationCollides: boolean;
+  retentionCollides: boolean;
+  atRiskBeforeHorizon: boolean;
+  arithmetic: string;
+}
+
+// Evaluates Mosca's Theorem per supplier against a user-selected quantum arrival horizon year.
+export function assessMoscaRisk(
+  assessment: SupplierAssessment,
+  assessedYear: number,
+  quantumHorizonYear: number,
+): MoscaRisk {
+  const breachYear = assessedYear + assessment.recordLifetime;
+  const migrationYears = assessment.migrationDifficulty;
+  const migrationFinishYear = assessedYear + migrationYears;
+  const migrationCollides = migrationFinishYear >= quantumHorizonYear;
+  const retentionCollides =
+    breachYear >= quantumHorizonYear && assessment.readinessLow < 10;
+  const atRiskBeforeHorizon = migrationCollides || retentionCollides;
+
+  const arithmetic = `Migration (${assessedYear} + ${migrationYears}y = ${migrationFinishYear}) vs. Horizon ${quantumHorizonYear}; Retention (${assessedYear} + ${assessment.recordLifetime}y = ${breachYear}) with readiness low ${formatScore(assessment.readinessLow)}/10`;
+
+  return {
+    breachYear,
+    migrationYears,
+    migrationFinishYear,
+    quantumHorizonYear,
+    migrationCollides,
+    retentionCollides,
+    atRiskBeforeHorizon,
+    arithmetic,
+  };
+}
+
+export interface MigrationBudgetItem {
+  supplierId: string;
+  supplierName: string;
+  difficultyCost: number;
+  exposureGain: number;
+  efficiency: number;
+  currentBand: string;
+}
+
+export interface MigrationBudgetPlan {
+  budget: number;
+  usedBudget: number;
+  totalExposureGain: number;
+  totalNetworkExposure: number;
+  selected: MigrationBudgetItem[];
+}
+
+// Pilot calibration solver: selects the subset of partners maximizing exposure reduction within an integer migration-difficulty budget.
+export function planMigrationBudget(
+  network: AssessedNetwork,
+  rawBudget: number,
+): MigrationBudgetPlan {
+  const budget = Math.max(0, Math.min(40, Math.floor(rawBudget)));
+  const totalNetworkExposure = network.suppliers.reduce(
+    (sum, s) => sum + s.exposure,
+    0,
+  );
+  const candidates: MigrationBudgetItem[] = network.suppliers
+    .filter((s) => s.readinessLow < 10)
+    .map((s) => {
+      const difficultyCost = Math.max(1, Math.round(s.migrationDifficulty));
+      const exposureGain = s.exposure * (1 - s.readinessLow / 10);
+      return {
+        supplierId: s.supplier.id,
+        supplierName: s.supplier.name,
+        difficultyCost,
+        exposureGain,
+        efficiency: exposureGain / difficultyCost,
+        currentBand: formatBand(s.readinessLow, s.readinessHigh),
+      };
+    });
+
+  if (budget === 0 || candidates.length === 0) {
+    return {
+      budget,
+      usedBudget: 0,
+      totalExposureGain: 0,
+      totalNetworkExposure,
+      selected: [],
+    };
+  }
+
+  const n = candidates.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () =>
+    new Array(budget + 1).fill(0),
+  );
+
+  for (let i = 1; i <= n; i++) {
+    const item = candidates[i - 1];
+    for (let w = 0; w <= budget; w++) {
+      dp[i][w] = dp[i - 1][w];
+      if (item.difficultyCost <= w) {
+        const take =
+          dp[i - 1][w - item.difficultyCost] + item.exposureGain;
+        if (take > dp[i][w]) {
+          dp[i][w] = take;
+        }
+      }
+    }
+  }
+
+  const selected: MigrationBudgetItem[] = [];
+  let rem = budget;
+  for (let i = n; i >= 1; i--) {
+    if (dp[i][rem] > dp[i - 1][rem] + 1e-9) {
+      const item = candidates[i - 1];
+      selected.push(item);
+      rem -= item.difficultyCost;
+    }
+  }
+  selected.sort((a, b) => b.exposureGain - a.exposureGain);
+
+  const usedBudget = selected.reduce((sum, s) => sum + s.difficultyCost, 0);
+  const totalExposureGain = selected.reduce(
+    (sum, s) => sum + s.exposureGain,
+    0,
+  );
+
+  return {
+    budget,
+    usedBudget,
+    totalExposureGain,
+    totalNetworkExposure,
+    selected,
   };
 }
